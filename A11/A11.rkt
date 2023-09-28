@@ -12,16 +12,16 @@
    (key symbol?)
    (left-tree bintree?)
    (right-tree bintree?)))
-
+;
 ; I've provide this one as a sample to you.
 ; It's used by the testcases though  so don't mess with it.
 (define bintree-to-list
   (lambda (bt)
     (cases bintree bt
       [interior-node (value left right)
-                (list value
-                      (bintree-to-list left)
-                      (bintree-to-list right))]
+                     (list value
+                           (bintree-to-list left)
+                           (bintree-to-list right))]
       [leaf-node (datum)
                  datum])))
                 
@@ -53,7 +53,7 @@
    (args (list-of? symbol?))
    (body (list-of? expression?))]
   [var-args-lambda-exp
-    (args (list-of? symbol?))
+   (args (list-of? symbol?))
    (body (list-of? expression?))]
   [app-exp
    (rator expression?)
@@ -88,6 +88,10 @@
 (define 2nd cadr)
 (define 3rd caddr)
 (define 4th cadddr)
+
+(define add-apostrophe-symbol
+  (lambda (mySymbol)
+    (string->symbol (string-append "'" (symbol->string mySymbol)))))
 
 (define parse-exp     
   (lambda (datum)
@@ -130,13 +134,13 @@
 (define make-lambda
   (lambda (datum)
     (cond
-            [(< (length datum) 3)  (error 'parse-exp "parse-error" )]
-            [(not (list? (2nd datum))) (var-args-lambda-exp (parse-exp (2nd datum))
-                                                            (map parse-exp (cddr datum)))]
-            [ (not (andmap symbol? (2nd datum))) (error 'parse-exp "parse-error" )]
-            [else (lambda-exp
-                   (2nd datum)
-                   (map parse-exp (cddr datum)))])))
+      [(< (length datum) 3)  (error 'parse-exp "parse-error" )]
+      [(not (list? (2nd datum))) (var-args-lambda-exp (parse-exp (2nd datum))
+                                                      (map parse-exp (cddr datum)))]
+      [ (not (andmap symbol? (2nd datum))) (error 'parse-exp "parse-error" )]
+      [else (lambda-exp
+             (2nd datum)
+             (map parse-exp (cddr datum)))])))
 
 (define make-if
   (lambda (datum)
@@ -152,52 +156,53 @@
 (define make-let
   (lambda (datum)
     (cond
-            [(not (list? (2nd datum))) (make-named-let datum)]
-            [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
-            [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
-            [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
-            [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
-            [else (let-exp
-                   (map parse-exp (car (2nd datum)))
-                   (map parse-exp (cddr datum)))])))
+      [(not (list? (2nd datum))) (make-named-let datum)]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
+      [else (let-exp
+             (map parse-exp (2nd datum))
+             (map parse-exp (cddr datum)))])))
 
 (define make-let*
   (lambda (datum)
     (cond
-            [(not (list? (2nd datum))) (error 'parse-exp "parse-error" )]
-            [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
-            [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
-            [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
-            [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
-            [else (let*-exp
-                   (map parse-exp (2nd datum))
-                   (map parse-exp (cddr datum)))])))
+      [(not (list? (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
+      [else (let*-exp
+             (map parse-exp (2nd datum))
+             (map parse-exp (cddr datum)))])))
 
 (define make-letrec
   (lambda (datum)
     (cond
-            [(not (list? (2nd datum))) (error 'parse-exp "parse-error" )]
-            [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
-            [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
-            [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
-            [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
-            [else (letrec-exp
-                   (map parse-exp (2nd datum))
-                   (map parse-exp (cddr datum)))])))
+      [(not (list? (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
+      [else (letrec-exp
+             (map parse-exp (2nd datum))
+             (map parse-exp (cddr datum)))])))
 
 (define make-named-let
   (lambda (datum)
     (cond
-            [(not (list? (3rd datum))) (error 'parse-exp "parse-error" )]
-            [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (3rd datum)))  (error 'parse-exp "parse-error" )]
-            [(<= (length datum) 3) (error 'parse-exp "parse-error" )]
-            [(not (andmap (lambda (x) (symbol? (car x))) (3rd datum))) (error 'parse-exp "parse-error" )]
-            [(ormap null? (cdddr datum))  (error 'parse-exp "parse-error" )]
-            [else (named-let-exp
-                   (2nd datum)
-                   (map car (2nd datum))
-                   (map (lambda (x) (parse-exp (cadr x))) (2nd datum))
-                   (map parse-exp (cdddr datum)))])))
+      [(not (list? (3rd datum))) (error 'parse-exp "parse-error" )]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (3rd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 3) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (3rd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cdddr datum))  (error 'parse-exp "parse-error" )]
+      [else (named-let-exp
+             (2nd datum)
+             (map car (2nd datum))
+             (map (lambda (x) (parse-exp (cadr x))) (2nd datum))
+             (map parse-exp (cdddr datum)))])))
+
 
 (define unparse-exp
   (lambda (exp)
@@ -207,15 +212,20 @@
       [bool-exp (datum) datum]
       [vec-exp (vec) vec]
       [string-exp (str) str]
+      
       [lambda-exp (id body) (apply list 'lambda id (map unparse-exp body))]
       [var-args-lambda-exp (sym exp) (apply list 'lambda (unparse-exp sym) (map unparse-exp exp))];
+      
       [set!-exp (id exp) (apply list 'set! id (unparse-exp exp))]
+      
       [if-exp (cond then) (list 'if (unparse-exp cond) (unparse-exp then))]
       [if-else-exp (cond then else) (list 'if (unparse-exp cond) (unparse-exp then) (unparse-exp else))]
-      [let-exp (varvalues body) (apply list 'let (list (map unparse-exp varvalues)) (map unparse-exp body))]
+      
+      [let-exp (varvalues body) (apply list 'let (map unparse-exp varvalues) (map unparse-exp body))]
       [let*-exp (varvalues body) (apply list 'let* (map unparse-exp varvalues) (map unparse-exp body))]
       [letrec-exp (varvalues body) (apply list 'letrec (map unparse-exp varvalues) (map unparse-exp body))]
       [named-let-exp (name sym value exp) (display "named-let-exp")];
+      
       [app-exp (rator rand) (cons (unparse-exp rator) (map unparse-exp rand))])))
 
 ; An auxiliary procedure that could be helpful.
