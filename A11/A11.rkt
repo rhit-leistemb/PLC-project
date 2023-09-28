@@ -37,9 +37,12 @@
 ; This is a parser for simple Scheme expressions, 
 ; such as those in EOPL, 3.1 thru 3.3.
 
+
 ; You will want to replace this with your parser that includes more expression types, more options for these types, and error-checking.
 (define-datatype expression expression?
   [var-exp
+   (id symbol?)]
+  [quote-exp
    (id symbol?)]
   [bool-exp
    (data boolean?)]
@@ -88,10 +91,6 @@
 (define 2nd cadr)
 (define 3rd caddr)
 (define 4th cadddr)
-
-(define add-apostrophe-symbol
-  (lambda (mySymbol)
-    (string->symbol (string-append "'" (symbol->string mySymbol)))))
 
 (define parse-exp     
   (lambda (datum)
@@ -208,6 +207,7 @@
   (lambda (exp)
     (cases expression exp
       [var-exp (id) id]
+      [quote-exp (id) id]
       [lit-exp (num) num]
       [bool-exp (datum) datum]
       [vec-exp (vec) vec]
