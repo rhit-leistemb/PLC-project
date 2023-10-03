@@ -337,41 +337,43 @@
   (lambda (prim-proc args)
     (case prim-proc
       ;take in two args
-      [(+) (+ (1st args) (2nd args))]
-      [(-) (- (1st args) (2nd args))]
-      [(*) (* (1st args) (2nd args))]
-      [(/) (/ (1st args) (2nd args))]
-      [(=) (= (1st args) (2nd args))]
-      [(<) (< (1st args) (2nd args))]
-      [(<=) (<= (1st args) (2nd args))]
-      [(>) (> (1st args) (2nd args))]
+      [(+) (lengthCheck args 2 '+ (+ (1st args) (2nd args)))]
+      [(-) (lengthCheck args 2 '- (- (1st args) (2nd args)))]
+      [(*) (lengthCheck args 2 '* (* (1st args) (2nd args)))]
+      [(/) (lengthCheck args 2 '/ (/ (1st args) (2nd args)))]
+      [(=) (lengthCheck args 2 '= (= (1st args) (2nd args)))]
+      [(<) (lengthCheck args 2 '< (< (1st args) (2nd args)))]
+      [(<=) (lengthCheck args 2 '<= (<= (1st args) (2nd args)))]
+      [(>) (lengthCheck args 2 ' (> (1st args) (2nd args)))]
       [(>=) (>= (1st args) (2nd args))]
-      [(eq?) (eq? (1st args) (2nd args))]
-      [(equal?) (equal? (1st args) (2nd args))]
-      [(assq) (assq (1st args) (2nd args))] ;searches through the car of each element of a list, and returns the element that matches
+      [(eq?) (lengthCheck args 2 'eq? (eq? (1st args) (2nd args)))]
+      [(equal?) (lengthCheck args 2 'equal? (equal? (1st args) (2nd args)))]
+      [(assq) (lengthCheck args 2 'assq (assq (1st args) (2nd args)))] ;searches through the car of each element of a list, and returns the element that matches
       
       ;take in one arg
+      [(add1) (lengthCheck args 1 'add1 (+ (1st args) 1))]
       [(add1) (+ (1st args) 1)]
-      [(sub1) (- (1st args) 1)]
-      [(zero?) (equal? (1st args) 0)]
-      [(null?) (null? (1st args))]
-      [(not) (not (1st args))]
+      [(add1) (lengthCheck args 1 'add1 (+ (1st args) 1))]
+      [(sub1) (lengthCheck args 1 'sub1 (- (1st args) 1))]
+      [(zero?) (lengthCheck args 1 'zero? (equal? (1st args) 0))]
+      [(null?) (lengthCheck args 1 'null? (null? (1st args)))]
+      [(not) (lengthCheck args 1 'not (not (1st args)))]
       ;
-      [(list?) (list? (1st args))]
-      [(pair?) (pair? (1st args))]
-      [(procedure?) (procedure? (1st args))]
-      [(number?) (number? (1st args))]
-      [(vector?) (vector? (1st args))]
-      [(symbol?) (symbol? (1st args))]
-      [(atom?) (if (or (number? (1st args)) (symbol? (1st args)) (string? (1st args)))
-                   #t
-                   #f)]   ;Determines whether or not a value is a number, a symbol, or a string.
+      [(list?) (lengthCheck args 1 'list? (list? (1st args)))]
+      [(pair?) (lengthCheck args 1 'pair? (pair? (1st args)))]
+      [(procedure?) (lengthCheck args 1 'procedure? (procedure? (1st args)))]
+      [(number?) (lengthCheck args 1 'number? (number? (1st args)))]
+      [(vector?) (lengthCheck args 1 'vector? (vector? (1st args)))]
+      [(symbol?) (lengthCheck args 1 'symbol? (symbol? (1st args)))]
+      [(atom?) (lengthCheck args 1 'atom? (if (or (number? (1st args)) (symbol? (1st args)) (string? (1st args)))
+                                              #t
+                                              #f))]  ;Determines whether or not a value is a number, a symbol, or a string.
       ;
-      [(list->vector) (list->vector (1st args))]
-      [(vector->list) (vector->list (1st args))]
+      [(list->vector) (lengthCheck args 1 'list->vector (list->vector (1st args)))]
+      [(vector->list) (lengthCheck args 1 'vector->list (vector->list (1st args)))]
       ;
-      [(length) (length 1st args)]
-      [(display) (display 1st args)]
+      [(length) (lengthCheck args 1 'length (length 1st args))]
+      [(display) (lengthCheck args 1 'display (display 1st args))]
          
       ;???      
       [(cons) (cons (1st args) (2nd args))]
@@ -391,19 +393,28 @@
       [(cdddr) (cdddr (1st args))]
 
       ;variable number of args
-      ;[(list)]
-      ;[(vector)]???
-      ;[(make-vector)]
-      ;[(vector-ref)]
-      ;[(vector-set!)]
+      [(list) (append args '())]
+      [(vector) (vector->immutable-vector (list->vector args))]
+      [(make-vector) (list->vector args)]
+      [(vector-ref) (vector-ref (1st args) (2nd args))]
+      [(vector-set!) (vector->list (vector-set! (1st args) (2nd args) (3rd args)))]
+                       
 
       ;no args
-      [(newline) (newline)]
-      
+      [(newline) (newline)] ;returns a nasty #void :(((
+  
       [else (error 'apply-prim-proc 
                    "Bad primitive procedure name: ~s" 
                    prim-proc)])))
 
+;helper method that also checks if the correct number of args was inputted with a command
+(define lengthCheck
+  (lambda (args argNum myProc primProcCode)
+    (if (equal? (length args) argNum)
+        primProcCode
+        (error 'apply-prim-proc "Proc (~s) only accepts ~s args" myProc argNum))))
+                  
+                  
 (define rep      ; "read-eval-print" loop.
   (lambda ()
     (display "--> ")
