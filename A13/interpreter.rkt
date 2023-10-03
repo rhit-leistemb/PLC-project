@@ -314,7 +314,7 @@
 ;might have to add cr for variable number of cars and cdrs
 (define *prim-proc-names* '(+ - * / = < <= > >= eq? equal?
                               add1 sub1 zero? null? not
-                              cons car cdr
+                              cons car cdr caar cadr cdar cddr caaar caadr cadar cdaar caddr cdadr cddar cdddr
                               list assq length
                               list? pair? procedure? number? vector? symbol? atom?
                               list->vector vector->list vector make-vector vector-ref vector-set!
@@ -332,10 +332,7 @@
 
 ;You may want to enhance the prim-proc mechanism from the provided code so that a
 ;prim-proc knows how many arguments it is allowed to take, and it reports an error if the
-;interpreted code attempts to apply it with an incorrect number of arguments. Otherwise,
-;this incorrect code will default to a Scheme error message such as "Exception in cadr",
-;which will make no sense to the author of the interpreted code. 
-
+;interpreted code attempts to apply it with an incorrect number of arguments. 
 (define apply-prim-proc
   (lambda (prim-proc args)
     (case prim-proc
@@ -366,19 +363,32 @@
       [(number?) (number? (1st args))]
       [(vector?) (vector? (1st args))]
       [(symbol?) (symbol? (1st args))]
-      ;[(atom?) (atom? (1st args))]      ;have to manually do this one?
+      [(atom?) (if (or (number? (1st args)) (symbol? (1st args)) (string? (1st args)))
+                   #t
+                   #f)]   ;Determines whether or not a value is a number, a symbol, or a string.
       ;
       [(list->vector) (list->vector (1st args))]
       [(vector->list) (vector->list (1st args))]
       ;
-      [(length) (1st args)]
-      [(display) (1st args)]
+      [(length) (length 1st args)]
+      [(display) (display 1st args)]
          
       ;???      
       [(cons) (cons (1st args) (2nd args))]
-      [(car) (car args)]
-      [(cdr) (cdr args)]
-      ; Add the cr and cr procedures (where each "*" stands for an "a" or "d").
+      [(car) (car (1st args))]
+      [(cdr) (cdr (1st args))]
+      [(caar) (caar (1st args))]
+      [(cadr) (cadr (1st args))]
+      [(cdar) (cdar (1st args))]
+      [(cddr) (cddr (1st args))]
+      [(caaar) (caaar (1st args))]
+      [(caadr) (caadr (1st args))]
+      [(cadar) (cadar (1st args))]
+      [(cdaar) (cdaar (1st args))]
+      [(caddr) (caddr (1st args))]
+      [(cdadr) (cdadr (1st args))]
+      [(cddar) (cddar (1st args))]
+      [(cdddr) (cdddr (1st args))]
 
       ;variable number of args
       ;[(list)]
