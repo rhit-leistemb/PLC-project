@@ -301,8 +301,8 @@
       [bool-exp (datum) datum]
       [if-else-exp (condit then else)
                    (if (eval-exp condit env) (eval-exp then env) (eval-exp else env))]
-      ;[lambda-exp (args body)
-      ;            (closure args body env)]
+      [lambda-exp (args body)
+                  (closure args body env)]
       ;[let-exp (syms values body)
       ;         
       ;         (let ((new-env (extend-env syms (eval-rands values env) env)))
