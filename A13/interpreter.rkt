@@ -311,7 +311,14 @@
                    "Attempt to apply bad procedure: ~s" 
                    proc-value)])))
 
-(define *prim-proc-names* '(+ - * add1 sub1 cons =))
+;might have to add cr for variable number of cars and cdrs
+(define *prim-proc-names* '(+ - * / = < <= > >= eq? equal?
+                              add1 sub1 zero? null? not
+                              cons car cdr
+                              list assq length
+                              list? pair? procedure? number? vector? symbol? atom?
+                              list->vector vector->list vector make-vector vector-ref vector-set!
+                              display newline))
 
 (define init-env         ; for now, our initial global environment only contains 
   (extend-env            ; procedure names.  Recall that an environment associates
@@ -322,13 +329,6 @@
 
 ; Usually an interpreter must define each 
 ; built-in procedure individually.  We are "cheating" a little bit.
-
-;not,
-
-;cons, car, cdr, list, , assq, eq?, equal?, atom?, length, list->vector, list?,
-;pair?, procedure?, vector->list, vector, make-vector, vector-ref, vector?, number?,
-;symbol?, vector-set!, display , newline to your interpreter.
-;Add the cr and cr procedures (where each "*" stands for an "a" or "d").
 
 ;You may want to enhance the prim-proc mechanism from the provided code so that a
 ;prim-proc knows how many arguments it is allowed to take, and it reports an error if the
@@ -349,16 +349,47 @@
       [(<=) (<= (1st args) (2nd args))]
       [(>) (> (1st args) (2nd args))]
       [(>=) (>= (1st args) (2nd args))]
+      [(eq?) (eq? (1st args) (2nd args))]
+      [(equal?) (equal? (1st args) (2nd args))]
+      [(assq) (assq (1st args) (2nd args))] ;searches through the car of each element of a list, and returns the element that matches
+      
       ;take in one arg
       [(add1) (+ (1st args) 1)]
       [(sub1) (- (1st args) 1)]
       [(zero?) (equal? (1st args) 0)]
       [(null?) (null? (1st args))]
       [(not) (not (1st args))]
-      ;      
+      ;
+      [(list?) (list? (1st args))]
+      [(pair?) (pair? (1st args))]
+      [(procedure?) (procedure? (1st args))]
+      [(number?) (number? (1st args))]
+      [(vector?) (vector? (1st args))]
+      [(symbol?) (symbol? (1st args))]
+      ;[(atom?) (atom? (1st args))]      ;have to manually do this one?
+      ;
+      [(list->vector) (list->vector (1st args))]
+      [(vector->list) (vector->list (1st args))]
+      ;
+      [(length) (1st args)]
+      [(display) (1st args)]
+         
+      ;???      
       [(cons) (cons (1st args) (2nd args))]
       [(car) (car args)]
       [(cdr) (cdr args)]
+      ; Add the cr and cr procedures (where each "*" stands for an "a" or "d").
+
+      ;variable number of args
+      ;[(list)]
+      ;[(vector)]???
+      ;[(make-vector)]
+      ;[(vector-ref)]
+      ;[(vector-set!)]
+
+      ;no args
+      [(newline) (newline)]
+      
       [else (error 'apply-prim-proc 
                    "Bad primitive procedure name: ~s" 
                    prim-proc)])))
