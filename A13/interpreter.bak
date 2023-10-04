@@ -2,15 +2,13 @@
 
 (require "../chez-init.rkt")
 (provide eval-one-exp)
+(require racket/trace)
 
 ;-------------------+
 ;                   |
 ;   sec:DATATYPES   |
 ;                   |
 ;-------------------+
-
-; parsed expression.  You'll probably want to replace this 
-; code with your expression datatype from A11b
 
 (define-datatype expression expression?
   [var-exp
@@ -58,7 +56,6 @@
    (syms (list-of? symbol?))
    (values (list-of? expression?))
    (body (list-of? expression?))])
-	
 
 ;; environment type definitions
 
@@ -72,13 +69,25 @@
    (vals (list-of? scheme-value?))
    (env environment?)])
 
+(define *prim-proc-names* '(+ - * / = < <= > >= eq? equal?
+                              add1 sub1 zero? null? not
+                              cons car cdr caar cadr cdar cddr caaar caadr cadar cdaar caddr cdadr cddar cdddr
+                              list assq length
+                              list? pair? procedure? number? vector? symbol? atom?
+                              list->vector vector->list vector make-vector vector-ref vector-set!
+                              display newline))
+
 
 ; datatype for procedures.  At first there is only one
 ; kind of procedure, but more kinds will be added later.
 
 (define-datatype proc-val proc-val?
   [prim-proc
-   (name symbol?)])
+   (name symbol?)]
+  [closure
+   (ids (list-of? symbol?))
+   (bodies (list-of? expression?))
+   (env environment?)])
 
   
 ;-------------------+
@@ -89,25 +98,121 @@
 
 ; This is a parser for simple Scheme expressions, such as those in EOPL 3.1 thru 3.3.
 
-; You will want to replace this with your parser that includes more expression types, more options for these types, and error-checking.
-
 ; Helper procedures to make the parser a little bit saner.
 (define 1st car)
 (define 2nd cadr)
 (define 3rd caddr)
+(define 4th cadddr)
 
-; Again, you'll probably want to use your code from A11b
-
-(define parse-exp         
+(define parse-exp     
   (lambda (datum)
     (cond
+      [(null? datum) (error 'parse-exp "null exp: ~s" datum)]
       [(symbol? datum) (var-exp datum)]
       [(number? datum) (lit-exp datum)]
+      [(boolean? datum) (bool-exp datum)]
+      [(string? datum) (string-exp datum)]
+      [(vector? datum) (vec-exp datum)]
+      [(equal? (car datum) 'quote) (cond
+                                     [(list? (2nd datum)) (lit-exp (2nd datum))]
+                                     [(symbol? (2nd datum)) (lit-exp (2nd datum))]
+                                     [else (parse-exp (2nd datum))])]
+      [(equal? (car datum) 'set!)
+       (cond
+         [(not (equal? (length datum) 3))  (error 'parse-exp "parse-error" )]
+         [else (set!-exp (2nd datum)
+                         (parse-exp (3rd datum)))])]
+      [(equal? (car datum) 'if)
+       (make-if datum)]
       [(pair? datum)
        (cond
-         [else (app-exp (parse-exp (1st datum))
-                        (map parse-exp (cdr datum)))])]
+         [(eqv? (car datum) 'lambda)
+          (make-lambda datum)]
+         [(eqv? (car datum) 'quote)
+          (lit-exp datum)]
+         [(eqv? (car datum) 'let)
+          (make-let datum)]
+         [(eqv? (car datum) 'let*)
+          (make-let* datum)]
+         [(eqv? (car datum) 'letrec)
+          (make-letrec datum)]
+         [else (cond
+                 [(not (list? datum)) (error 'parse-exp "parse-error" )]
+                 [else (app-exp (parse-exp (1st datum))
+                                (map parse-exp (cdr datum)))])])]
       [else (error 'parse-exp "bad expression: ~s" datum)])))
+
+(define make-lambda
+  (lambda (datum)
+    (cond
+      [(< (length datum) 3)  (error 'parse-exp "parse-error" )]
+      [(not (list? (2nd datum))) (var-args-lambda-exp (parse-exp (2nd datum))
+                                                      (map parse-exp (cddr datum)))]
+      [ (not (andmap symbol? (2nd datum))) (error 'parse-exp "parse-error" )]
+      [else (lambda-exp
+             (2nd datum)
+             (map parse-exp (cddr datum)))])))
+
+(define make-if
+  (lambda (datum)
+    (cond
+      [(or (< (length datum) 3) (> (length datum) 4)) (error 'parse-exp "parse-error" )]
+      
+      [(null? (2nd datum)) (error 'parse-exp "parse-error" )]
+      [else (if (equal? (length datum) 3)
+                (if-exp (parse-exp (2nd datum)) (parse-exp(3rd datum)))
+                (if-else-exp (parse-exp (2nd datum)) (parse-exp (3rd datum)) (parse-exp (4th datum))))]
+      )))
+
+(define make-let
+  (lambda (datum)
+    (cond
+      [(not (list? (2nd datum))) (make-named-let datum)]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
+      [else (let-exp
+             (map parse-exp (2nd datum))
+             (map parse-exp (cddr datum)))])))
+
+(define make-let*
+  (lambda (datum)
+    (cond
+      [(not (list? (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
+      [else (let*-exp
+             (map parse-exp (2nd datum))
+             (map parse-exp (cddr datum)))])))
+
+(define make-letrec
+  (lambda (datum)
+    (cond
+      [(not (list? (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (2nd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 2) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (2nd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cddr datum))  (error 'parse-exp "parse-error" )]
+      [else (letrec-exp
+             (map parse-exp (2nd datum))
+             (map parse-exp (cddr datum)))])))
+
+(define make-named-let
+  (lambda (datum)
+    (cond
+      [(not (list? (3rd datum))) (error 'parse-exp "parse-error" )]
+      [(not(andmap (lambda (x) (and (pair? x) (list? x) (= (length x) 2))) (3rd datum)))  (error 'parse-exp "parse-error" )]
+      [(<= (length datum) 3) (error 'parse-exp "parse-error" )]
+      [(not (andmap (lambda (x) (symbol? (car x))) (3rd datum))) (error 'parse-exp "parse-error" )]
+      [(ormap null? (cdddr datum))  (error 'parse-exp "parse-error" )]
+      [else (named-let-exp
+             (2nd datum)
+             (map car (2nd datum))
+             (map (lambda (x) (parse-exp (2nd x))) (2nd datum))
+             (map parse-exp (cdddr datum)))])))
 
 
 ;-------------------+
@@ -139,12 +244,19 @@
   (lambda (env sym) 
     (cases environment env 
       [empty-env-record ()      
-                        (error 'env "variable ~s not found." sym)]
+                        (apply-env init-env sym)]
       [extended-env-record (syms vals env)
                            (let ((pos (list-find-position sym syms)))
                              (if (number? pos)
                                  (list-ref vals pos)
                                  (apply-env env sym)))])))
+
+(define init-env         ; for now, our initial global environment only contains 
+  (extend-env            ; procedure names.  Recall that an environment associates
+   *prim-proc-names*   ;  a value (not an expression) with an identifier.
+   (map prim-proc      
+        *prim-proc-names*)
+   (empty-env)))
 
 
 ;-----------------------+
@@ -163,39 +275,64 @@
 
 ; To be added in assignment 18a.
 
-
 ;-------------------+
 ;                   |
 ;  sec:INTERPRETER  |
 ;                   |
 ;-------------------+
 
-; top-level-eval evaluates a form in the global environment
+;------------+
+;  sub-sec:  |
+; EVALUATION |
+;------------+
 
+; top-level-eval evaluates a form in the global environment
 (define top-level-eval
   (lambda (form)
     ; later we may add things that are not expressions.
-    (eval-exp form)))
+    (eval-exp form (empty-env))))
 
 ; eval-exp is the main component of the interpreter
 
 (define eval-exp
-  (lambda (exp)
+  (lambda (exp env)
     (cases expression exp
       [lit-exp (datum) datum]
+      [bool-exp (datum) datum]
+      [if-else-exp (condit then else)
+                   (if (eval-exp condit env) (eval-exp then env) (eval-exp else env))]
+      [lambda-exp (args body)
+                  (closure args body env)]
+      ;[let-exp (syms values body)
+      ;         
+      ;         (let ((new-env (extend-env syms (eval-rands values env) env)))
+      ;           (eval-bodies body new-env))  ]
+      [vec-exp (datum) datum]
+      [string-exp (datum) datum]
       [var-exp (id)
-               (apply-env init-env id)]
+               (apply-env  env id)]
       [app-exp (rator rands)
-               (let ([proc-value (eval-exp rator)]
-                     [args (eval-rands rands)])
+               (let ([proc-value (eval-exp rator env)]
+                     [args (eval-rands rands env)])
                  (apply-proc proc-value args))]
       [else (error 'eval-exp "Bad abstract syntax: ~a" exp)])))
 
 ; evaluate the list of operands, putting results into a list
 
 (define eval-rands
-  (lambda (rands)
-    (map eval-exp rands)))
+  (lambda (rands env)
+    (map (lambda (x) (eval-exp x env)) rands)))
+
+(define eval-bodies
+  (lambda (bodies env)
+    (if (null? (cdr bodies))
+        (eval-exp (car bodies) env)
+        (begin (eval-exp (car bodies) env) (eval-bodies (cdr bodies) env)))))
+
+;------------+
+;  sub-sec:  |
+;   APPLY    |
+;------------+
 
 ;  Apply a procedure to its arguments.
 ;  At this point, we only have primitive procedures.  
@@ -205,19 +342,10 @@
   (lambda (proc-value args)
     (cases proc-val proc-value
       [prim-proc (op) (apply-prim-proc op args)]
-      ; You will add other cases
+      [closure (id bodies env) (eval-bodies bodies (extend-env id args env))]
       [else (error 'apply-proc
                    "Attempt to apply bad procedure: ~s" 
                    proc-value)])))
-
-(define *prim-proc-names* '(+ - * add1 sub1 cons =))
-
-(define init-env         ; for now, our initial global environment only contains 
-  (extend-env            ; procedure names.  Recall that an environment associates
-   *prim-proc-names*   ;  a value (not an expression) with an identifier.
-   (map prim-proc      
-        *prim-proc-names*)
-   (empty-env)))
 
 ; Usually an interpreter must define each 
 ; built-in procedure individually.  We are "cheating" a little bit.
@@ -225,13 +353,69 @@
 (define apply-prim-proc
   (lambda (prim-proc args)
     (case prim-proc
-      [(+) (+ (1st args) (2nd args))]
-      [(-) (- (1st args) (2nd args))]
-      [(*) (* (1st args) (2nd args))]
+      ;Two args
+      [(+) (apply + args)]
+      [(-) (apply - args)]
+      [(*) (apply * args)]
+      [(/) (apply / args)]
+      [(=) (= (1st args) (2nd args))]
+      [(<) (apply < args)]
+      [(<=) (apply <= args)]
+      [(>) (apply > args)]
+      [(>=) (apply >= args)]
+      [(eq?) (apply eq? args)]
+      [(equal?) (apply equal? args)]
+      [(assq) (assq (1st args) (2nd args))] ;searches through the car of each element of a list, and returns the element that matches
+      ;One arg
       [(add1) (+ (1st args) 1)]
       [(sub1) (- (1st args) 1)]
+      [(zero?) (equal? (1st args) 0)]
+      [(null?) (null? (1st args))]
+      [(not) (not (1st args))]
+      ;Type checks
+      [(list?) (list? (1st args))]
+      [(pair?) (pair? (1st args))]
+      [(procedure?) (cond
+                      [(not (list? (1st args))) (procedure? (1st args))]
+                      [(equal? 'prim-proc (caar args)) #t]
+                      [(equal? 'closure (caar args)) #t]
+                      [else #f])]
+      [(number?) (number? (1st args))]
+      [(vector?) (vector? (1st args))]
+      [(symbol?) (symbol? (1st args))]
+      [(atom?) (if (or (number? (1st args)) (symbol? (1st args)) (string? (1st args)))
+                   #t
+                   #f)]   ;Determines whether or not a value is a number, a symbol, or a string.
+      ;
+      [(list->vector) (list->vector (1st args))]
+      [(vector->list) (vector->list (1st args))]
+      ;
+      [(length) (length (1st args))]
+      [(display) (display args)]
+      ;List functions      
       [(cons) (cons (1st args) (2nd args))]
-      [(=) (= (1st args) (2nd args))]
+      [(car) (1st (1st args))]
+      [(cdr) (cdr (1st args))]
+      [(caar) (caar (1st args))]
+      [(cadr) (2nd (1st args))]
+      [(cdar) (cdar (1st args))]
+      [(cddr) (cddr (1st args))]
+      [(caaar) (caaar (1st args))]
+      [(caadr) (caadr (1st args))]
+      [(cadar) (cadar (1st args))]
+      [(cdaar) (cdaar (1st args))]
+      [(caddr) (3rd (1st args))]
+      [(cdadr) (cdadr (1st args))]
+      [(cddar) (cddar (1st args))]
+      [(cdddr) (cdddr (1st args))]
+      ;Variable arg count
+      [(list) (apply list args)]
+      [(vector) (apply vector args)]
+      [(make-vector) (make-vector (1st args))]
+      [(vector-ref) (vector-ref (1st args) (2nd args))]
+      [(vector-set!) (vector-set! (1st args) (2nd args) (3rd args))]
+      ;No args
+      [(newline) (newline)]
       [else (error 'apply-prim-proc 
                    "Bad primitive procedure name: ~s" 
                    prim-proc)])))
@@ -246,4 +430,5 @@
       (rep))))  ; tail-recursive, so stack doesn't grow.
 
 (define eval-one-exp
-  (lambda (x) (top-level-eval (parse-exp x))))
+  (lambda (x)
+    (top-level-eval (parse-exp x))))
