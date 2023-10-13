@@ -1,6 +1,6 @@
 Passing WITHOUT syntactic-expansion in use:
-primitive-procedures: 1, 2, 3, 6, 7, 8, 9
-2 + 2 + 2 + 1 + 1 +1 + 3 = 12
+primitive-procedures: 1, 2, 3, 4, 6, 7, 8, 9
+2 + 2 + 2 + 2 + 1 + 1 + 1 + 3 = 14
 
 lambda-regression ALL
 13
