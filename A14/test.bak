@@ -1,0 +1,11 @@
+#lang racket
+
+(require "../chez-init.rkt")
+(require racket/trace)
+
+(define-datatype environment environment?
+  [empty-env-record] ;null env
+  [extended-env-record
+   (syms (symbol? list-of?))
+   (vals (list-of? scheme-value?))
+   (parentEnv environment?)])
