@@ -36,6 +36,7 @@
 
   (lambda-with-variable-args equal? ; (run-test lambda-with-variable-args)
     [(eval-one-exp '((lambda x (car x) (cdr x)) 'a 'b 'c)) '(b c) 5] ; (run-test lambda-with-variable-args 1)
+    ;test with an improper list?
   )
 
   (syntactic-expansion equal? ; (run-test syntactic-expansion)

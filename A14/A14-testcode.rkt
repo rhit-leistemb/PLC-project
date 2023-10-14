@@ -47,7 +47,15 @@
     [(eval-one-exp '(or #f #f 3 #f)) 3 3] ; (run-test syntactic-expansion 5)
     [(eval-one-exp '(or #f #f #f)) #f 1] ; (run-test syntactic-expansion 6)
     [(eval-one-exp '(or)) #f 1] ; (run-test syntactic-expansion 7)
-    [(eval-one-exp '(let ((a (vector 5))) (if #t (begin (vector-set! a 0 3) (vector-set! a 0 (+ 3 (vector-ref a 0))) a)))) '#(6) 4] ; (run-test syntactic-expansion 8)
+    
+    [(eval-one-exp '(let (
+                          (a (vector 5)))
+                      (if #t
+                          (begin
+                            (vector-set! a 0 3)
+                            (vector-set! a 0 (+ 3 (vector-ref a 0)))
+                            a)
+                          ))) '#(6) 4] ; (run-test syntactic-expansion 8)
     [(eval-one-exp '(let ((f (lambda (x) (+ 2 (* 3 x))))) (f (let ((f (lambda (x) (f (* 5 x))))) (f 4))))) 188 8] ; (run-test syntactic-expansion 9)
     [(eq? (void) (eval-one-exp '(cond ((< 3 3) "this is false") ((< 2 2) "this is false" )))) #t 3] ; (run-test syntactic-expansion 10)
     [(eval-one-exp '(let* ((x 1) (y (+ x 1))) (if (and (= x 1) (= y 2)) 'correct 'incorrect))) 'correct 3] ; (run-test syntactic-expansion 11)
