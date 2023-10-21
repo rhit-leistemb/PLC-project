@@ -176,8 +176,8 @@
 (define-datatype environment environment?
   [empty-env-record] ;null env
   [extended-env-record
-   (syms (lambda (x) (or (pair? x) (symbol? x) (null? x))))
-   (vals (list-of? scheme-value?))
+   (var (lambda (x) (or (pair? x) (symbol? x) (null? x))))
+   (varVals (list-of? scheme-value?))
    (parentEnv environment?)]
   [recur-extended-env-record
    (names (list-of? symbol?))
@@ -206,6 +206,7 @@
    (ids (lambda (x) (or symbol? (list-of? symbol?))))
    (bodies (list-of? expression?))
    (env environment?)])
+
 
   
 ;-------------------+
@@ -350,7 +351,7 @@
 
 (define extend-env
   (lambda (syms vals parentEnv)
-    (extended-env-record syms vals parentEnv)))
+    (extended-env-record syms (map box vals) parentEnv)))
 
 (define extend-env-recur
   (lambda (names vars varvalues parentEnv)
@@ -368,44 +369,59 @@
         [(eq? sym (car los)) pos]
         [else (loop (cdr los) (add1 pos))]))))
 
+;new apply-env 
 (define apply-env
-  (lambda (env sym) 
+  (lambda (env var)
+    (deref (apply-env-ref env var))))
+
+(define deref
+  (lambda (ref)
+    (unbox ref)))
+
+(define set-ref!
+  (lambda (ref newVal)
+    (set-box! ref newVal)))
+
+
+;old apply-env now called this
+;made recursive calls inside match, anywhere else we need to modify?
+(define apply-env-ref
+  (lambda (env var) 
     (cases environment env 
-      [empty-env-record () (apply-global-env sym)]
-      ;(error 'env "variable ~s not found." sym)]
+      [empty-env-record () (apply-global-env var)]
+      ;(error 'env "variable ~s not found." var)]
       [extended-env-record (syms vals parentEnv)
-                           (let ([posResult (list-find-position sym syms)])
+                           (let ([posResult (list-find-position var syms)])
                              (if (number? posResult)
                                  (list-ref vals posResult)
-                                 (apply-env parentEnv sym)))]
+                                 (apply-env-ref parentEnv var)))]
       [recur-extended-env-record (names vars varvalues parentEnv)
-                                 (let ([posResult (list-find-position sym names)])
+                                 (let ([posResult (list-find-position var names)])
                                    (if (number? posResult)
                                        (closure (list-ref vars posResult) (list (list-ref varvalues posResult)) env)
-                                       (apply-env parentEnv sym)))])))
+                                       (apply-env-ref parentEnv var)))])))
 
-;save for later, need to make global-env an environment type
 (define apply-global-env
-  (lambda (sym)
+  (lambda (var)
     (cases environment global-env
       [empty-env-record ()
                         (error 'global-env
                                "This should never happen")]
       [extended-env-record (vars varvalues env)
-                           (let ([pos (list-find-position sym vars)])
+                           (let ([pos (list-find-position var vars)])
                              (if (number? pos)
                                  (list-ref varvalues pos)
                                  (error 'global-env
                                         "Symbol ~s is not bound in global env"
-                                        sym)))]
+                                        var)))]
       [recur-extended-env-record (names vars varvalues parentEnv)
                                  ;down below is carbon copy of what i put in extended-env-record
-                                 (let ([pos (list-find-position sym vars)])
+                                 (let ([pos (list-find-position var vars)])
                                    (if (number? pos)
                                        (list-ref varvalues pos)
                                        (error 'global-env
                                               "Symbol ~s is not bound in global env"
-                                              sym)))]
+                                              var)))]
       )))
 
 ;for now, our initial global environment only contains
@@ -538,13 +554,17 @@
                                                       (eval-exp (1st body) nEnv)
                                                       (begin (eval-exp (1st body) nEnv)
                                                              (loop (cdr body))))))]
-      ;[named-let-exp (name vars varvalues body) ()]
       [while-exp (condit bodies) (let while () (cond [(eval-exp condit env) (let loop ([bodies bodies]) (cond [(null? bodies) (while)]
                                                                                                               [else (begin (eval-exp (1st bodies) env)
                                                                                                                            (loop (cdr bodies)))]))]))]
       [var-exp (id) (apply-env env id)] ;problem here??
-      [app-exp (rator rands) (let ([proc-value (eval-exp rator env)] [args (eval-rands rands env)]) ;pulls values from env: problem getting the value of x = (a b c) in eval-bodies
+      [app-exp (rator rands) (let ([proc-value (eval-exp rator env)] [args (eval-rands rands env)]) ;pulls values from env
                                (apply-proc proc-value args))]
+      ;using boxes
+      [set!-exp (id exp)
+               (set-ref!
+                (apply-env-ref env id)
+                (eval-exp exp env))]
       [else (error 'eval-exp "Bad abstract syntax: ~a" exp)])))
 
 ; evaluate the list of operands, putting results into a list
