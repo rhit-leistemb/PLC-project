@@ -303,11 +303,10 @@
 
 ;new apply-env 
 (define apply-env
-  (lambda (env var)
+  (lambda (env var s f)
     ;cases for when it receive a closure? cannot directly unbox
     ;where does the inside of a closure get directly evaluated? why are we bothering with closures???
-    (let (
-          (returnVal (apply-env-ref env var)))
+    (let ([returnVal (apply-env-ref env var s f)])
       (if (box? returnVal)
           (deref returnVal)
           returnVal))))
@@ -325,20 +324,20 @@
 ;old apply-env now called this
 ;made recursive calls inside match, anywhere else we need to modify?
 (define apply-env-ref
-  (lambda (env var) 
+  (lambda (env var s f) 
     (cases environment env 
-      [empty-env-record () (apply-global-env var)]
+      [empty-env-record () (f)]
       ;(error 'env "variable ~s not found." var)]
       [extended-env-record (vars varValues parentEnv)
                            (let ([posResult (list-find-position var vars)])
                              (if (number? posResult)
-                                 (list-ref varValues posResult)
-                                 (apply-env-ref parentEnv var)))]
+                                 (s (list-ref varValues posResult))
+                                 (apply-env-ref parentEnv var s f)))]
       [recur-extended-env-record (names vars varValues parentEnv)
                                  (let ([posResult (list-find-position var names)])
                                    (if (number? posResult)
-                                       (closure (list-ref vars posResult) (list (list-ref varValues posResult)) env)
-                                       (apply-env-ref parentEnv var)))])))
+                                       (box (closure (list-ref vars posResult) (list (list-ref varValues posResult)) env))
+                                       (apply-env-ref parentEnv var s f)))])))
 
 (define apply-global-env
   (lambda (var)
@@ -377,7 +376,7 @@
 
 (define reset-global-env
   (lambda ()
-    (set! global-env init-env)))
+    (set! global-env  (extend-env *prim-proc-names* (map prim-proc *prim-proc-names*) (empty-env)))))
 
 ;-----------------------+
 ;                       |
@@ -525,15 +524,19 @@
       [while-exp (condit bodies) (let while () (cond [(eval-exp condit env) (let loop ([bodies bodies]) (cond [(null? bodies) (while)]
                                                                                                               [else (begin (eval-exp (1st bodies) env)
                                                                                                                            (loop (cdr bodies)))]))]))]
-      [var-exp (id) (apply-env env id)] ;problem here??
+      [var-exp (id) (apply-env env id (lambda (x) x)
+          (lambda () (apply-env-ref global-env id (lambda (x) x)
+              (lambda () (error 'apply-env "variable not found in environment: ~s" id)))))]
       [app-exp (rator rands) (let (
                                    [proc-value (eval-exp rator env)] ;pulls values from env
                                    [args (eval-rands rands env)])    ;evaluates passed args
                                (apply-proc proc-value args))]
       ;A17
-      [set!-exp (id exp) (set-ref! (apply-env-ref env id) (eval-exp exp env))]
+      [set!-exp (id exp) (set-ref! (apply-env-ref env id (lambda (x) x)
+            (lambda () (apply-env-ref global-env id (lambda (x) x)
+                (lambda () (error 'apply-env-ref "variable not found in environment: ~s" id))))) (eval-exp exp env))]
       ;doen't allow us to modify variables we've already defined in the global env, simply adds on to it 
-      [define-exp (var varValue) (set! global-env (extend-env (list var) (list (eval-exp varValue env)) env))] ;possibly pass the empty-env
+      [define-exp (var varValue) (set! global-env (extend-env (list var) (list (eval-exp varValue env)) global-env))] ;possibly pass the empty-env
       [else (error 'eval-exp "Bad abstract syntax: ~a" exp)])))
 
 ; evaluate the list of operands, putting results into a list
