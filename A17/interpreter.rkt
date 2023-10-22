@@ -1,14 +1,8 @@
 #lang racket
 
-(provide eval-one-exp y2 advanced-letrec)
 (require "../chez-init.rkt")
 (provide eval-one-exp)
 (require racket/trace)
-(provide add-macro-interpreter)
-(define add-macro-interpreter (lambda x (error "nyi")))
-(provide quasiquote-enabled?)
-(define quasiquote-enabled?
-  (lambda () (error "nyi"))) ; make this return 'yes if you're trying quasiquote
 
 ;; This is the starting code for the Y Combinator final
 ;; 1 point question.  Dump the y2 and advanced-letrec
@@ -16,87 +10,6 @@
 ;;
 ;; Only attempt the question if you are feeling very daring.
 
-(define my-*p
-  (lambda (self)
-    (lambda (num times)
-      (if (zero? times)
-          0
-          (+ num (self num (sub1 times)))))))
-
-; The Y Combinator: A function that takes a function
-; and returns a recursive version of that function
-
-(define yp
-  (lambda (self)
-    (lambda (f)
-      (f (lambda params
-           (apply ((self self) f) params)))
-      )))
-
-(define y
-  (yp yp))
-
-(define my-*
-  (y my-*p))
-
-
-
-(define-syntax (basic-letrec stx)
-  (syntax-case stx ()
-    [(basic-letrec prod-name prod-body letrec-body)
-     #'(let ((prod-name (y (lambda (prod-name) prod-body))))
-         letrec-body)]))
-
-(basic-letrec my-*2 (lambda (num times)
-                      (if (zero? times)
-                          0
-                          (+ num (my-*2 num (sub1 times)))))
-              (my-*2 3 4))
-
-(define my-odd?
-  (lambda (my-odd? my-even?)
-    (lambda (num)
-      (if (zero? num)
-          #f
-          (my-even? (sub1 num))))))
-                      
-(define my-even?
-  (lambda (my-odd? my-even?)
-    (lambda (num)
-      (if (zero? num)
-          #t
-          (my-odd? (sub1 num))))))
-
-;; STEP 1 first hand code y2
-
-(define y2
-  (lambda (which f1 f2)
-    (nyi)))
-  
-;(define good-odd?
-;  (y2 my-odd? my-odd? my-even?))
-
-;(define good-even?
-;  (y2 my-even? my-odd? my-even?))
-
-
-(define-syntax (advanced-letrec stx)
-  (syntax-case stx ()
-    [(advanced-letrec ((fun-name fun-body)...) letrec-body)
-     #'(error "nyi")]))
-
-; just an example for you to see advanced letrec in action
-
-;(advanced-letrec
-; ((odd-last? (lambda (num)
-;               (if (zero? num)
-;                   #f
-;                   (even-last? (sub1 num)))))
-;  (even-last? (lambda (num)
-;                (if (zero? num)
-;                    #t
-;                    (odd-last? (sub1 num))))))
-; (even-last? 6))
 
 (define-syntax nyi
   (syntax-rules ()
@@ -167,7 +80,10 @@
    (conds (list-of? expression?))]
   [while-exp
    (condit (expression?))
-   (bodies (list-of? expression?))])
+   (bodies (list-of? expression?))]
+  [define-exp
+    (var symbol?)
+    (body expression?)])
 
 (define scheme-value?
   (lambda (x) #t))
@@ -256,6 +172,8 @@
           (and-exp (map parse-exp (cdr datum)))]
          [(eqv? (1st datum) 'while)
           (while-exp (parse-exp (2nd datum)) (map parse-exp (cddr datum)))]
+         [(eqv? (1st datum) 'define)
+          (define-exp (2nd datum) (parse-exp (3rd datum)))]
          [else (cond
                  [(not (list? datum)) (error 'parse-exp "parse-error" )]
                  [else (app-exp (parse-exp (1st datum))
@@ -445,6 +363,7 @@
                                               var)))]
       )))
 
+
 ;for now, our initial global environment only contains
 ;procedure names.  Recall that an environment associates
 ;a value (not an expression) with an identifier.
@@ -453,6 +372,12 @@
   (extend-env *prim-proc-names*
               (map prim-proc *prim-proc-names*)
               (empty-env)))
+
+(define global-env init-env)
+
+(define reset-global-env
+  (lambda ()
+    (set! global-env init-env)))
 
 ;-----------------------+
 ;                       |
@@ -475,6 +400,7 @@
       [begin-exp (bodies) (expand-begin bodies)]
       [cond-exp (conds bodies)(expand-cond conds bodies)]
       [while-exp (condit bodies) (while-exp (syntax-expand condit) (map syntax-expand bodies))]
+      [define-exp (var body) (expand-define var body)]
       [else exp])))
 
 ;implement cond as a series of if statements
@@ -503,8 +429,8 @@
 
 ;implement let as a series of lambdas
 (define expand-let
-  (lambda (syms values body)
-    (app-exp (lambda-exp syms (map syntax-expand body)) (map syntax-expand values))))
+  (lambda (vars varValues body)
+    (app-exp (lambda-exp vars (map syntax-expand body)) (map syntax-expand varValues))))
   
 
 (define expand-let*
@@ -529,6 +455,28 @@
                          (expand-and (cdr args))
                          (lit-exp #f))))))
 
+;do we define (define-exp) using lets?
+
+;  [let-exp
+;   (vars (list-of? symbol?))
+;   (varvalues (list-of? expression?))
+;   (body (list-of? expression?))]
+;
+;  (lambda (vars varValues body)
+ ;   (app-exp (lambda-exp vars (map syntax-expand body)) (map syntax-expand varValues))))
+
+;(define expand-define
+;  (lambda (var body)
+;    (app-exp (lambda-exp var '()) (list (syntax-expand body)))))
+
+;no facny interpretation for define
+(define expand-define
+  (lambda (var body)
+    (define-exp var (syntax-expand body))))
+
+
+
+
 
 ;---------------------------------------+
 ;                                       |
@@ -548,7 +496,6 @@
 ;  sub-sec:  |
 ; EVALUATION |
 ;------------+
-(define global-env init-env)
 
 ; top-level-eval evaluates a form in the global environment
 (define top-level-eval
@@ -583,11 +530,10 @@
                                    [proc-value (eval-exp rator env)] ;pulls values from env
                                    [args (eval-rands rands env)])    ;evaluates passed args
                                (apply-proc proc-value args))]
-      ;using boxes
-      [set!-exp (id exp)
-                (set-ref!
-                 (apply-env-ref env id)
-                 (eval-exp exp env))]
+      ;A17
+      [set!-exp (id exp) (set-ref! (apply-env-ref env id) (eval-exp exp env))]
+      ;doen't allow us to modify variables we've already defined in the global env, simply adds on to it 
+      [define-exp (var varValue) (set! global-env (extend-env (list var) (list (eval-exp varValue env)) env))] ;possibly pass the empty-env
       [else (error 'eval-exp "Bad abstract syntax: ~a" exp)])))
 
 ; evaluate the list of operands, putting results into a list
@@ -647,11 +593,7 @@
       [(list? ids) (cons ids args)]
       [(symbol? ids) (cons (list ids) (list args))]
       [else
-       (cons (get-ids ids) (get-args ids args))
-       ]
-      )
-    )
-  )
+       (cons (get-ids ids) (get-args ids args))])))
 
 (define get-ids
   (lambda (ids)
@@ -659,10 +601,7 @@
       [(null? ids) '()]
       [(null? (cdr ids)) ids]
       [(pair? (cdr ids)) (cons (1st ids) (get-ids (cdr ids)))]
-      [else (cons (1st ids) (list (cdr ids)))]
-      )
-    )
-  )
+      [else (cons (1st ids) (list (cdr ids)))])))
 
 (define get-args
   (lambda (ids args)
@@ -670,10 +609,7 @@
       [(null? args) '()]
       [(null? (cdr ids)) args]
       [(pair? (cdr ids)) (cons (1st args) (get-args (cdr ids) (cdr args)))]
-      [else (cons (1st args) (list (cdr args)))]
-      )
-    )
-  )
+      [else (cons (1st args) (list (cdr args)))])))
 
 ; Usually an interpreter must define each 
 ; built-in procedure individually.  We are "cheating" a little bit.
