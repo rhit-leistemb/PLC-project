@@ -2,6 +2,7 @@
 
 (require "../chez-init.rkt")
 (provide eval-one-exp)
+(provide reset-global-env)
 (require racket/trace)
 
 ;; This is the starting code for the Y Combinator final
@@ -374,9 +375,7 @@
 
 (define global-env init-env)
 
-(define reset-global-env
-  (lambda ()
-    (set! global-env  (extend-env *prim-proc-names* (map prim-proc *prim-proc-names*) (empty-env)))))
+
 
 ;-----------------------+
 ;                       |
@@ -710,6 +709,12 @@
       (pretty-print answer) (newline)
       (rep))))  ; tail-recursive, so stack doesn't grow.
 
+(define reset-global-env
+  (lambda ()
+    (display "hi")
+    (set! global-env (extend-env *prim-proc-names* (map prim-proc *prim-proc-names*) (empty-env)))))
+
 (define eval-one-exp
   (lambda (x)
     (top-level-eval (syntax-expand (parse-exp x)))))
+
